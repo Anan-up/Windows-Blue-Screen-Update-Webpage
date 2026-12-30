@@ -1,4 +1,22 @@
-[English](README.md) | [简体中文](README_Simplified_Chinese.md) | [繁體中文](README_Classical_Chinese.md)
+<p align="center">
+  <img width="100%" src="https://repository-images.githubusercontent.com/1345151627/e026ac20-be27-4320-bd1b-769cb3287e81" alt="Windows Screen Simulator · Anan Island pixel art">
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Built%20with-HTML-32699a?style=flat-square&amp;labelColor=1e3553" alt="Built with · HTML">
+  <img src="https://img.shields.io/badge/Screens-6%20simulations-137768?style=flat-square&amp;labelColor=1e3553" alt="Screens · 6 simulations">
+</p>
+
+<p align="center">
+  <strong><a href="#user-content-guide">Guide</a> · <a href="win-screens.html">Source</a> · <a href="LICENSE">License</a> · <a href="https://github.com/Anan-up#user-content-01-studio">Anan Island</a></strong><br>
+  <sub>English · <a href="README_Simplified_Chinese.md">Simplified Chinese</a> · <a href="README_Classical_Chinese.md">Traditional Chinese</a></sub>
+</p>
+
+> **Design note** · The arrow keys mirror the layout of the six previews. Move up or down to change the Windows version, then left or right to compare its error and update screens.
+
+<a name="guide"></a>
+
+# Windows Screen Simulator
 
 
 ## File Overview
