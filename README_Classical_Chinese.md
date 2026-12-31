@@ -1,33 +1,37 @@
 [English](README.md) | [简体中文](README_Simplified_Chinese.md) | [繁體中文](README_Classical_Chinese.md)
 
-## 文件概況
+# Windows 藍屏暨更新界面仿擬器
 
-`win-screens.html`（約十七千字節，單一文件，不假外求）者，**Windows 藍屏暨系統更新界面之仿擬器**也。純以 HTML、CSS 與原生 JavaScript 為之，開卷即用，全屏沉浸，窮形盡相，示六種畢肖之系統界面。
+[**下載最新版 win-screens.html**](https://github.com/Anan-up/Windows-Blue-Screen-Update-Webpage/releases/latest/download/win-screens.html) · [覽源碼](win-screens.html)
 
-## 功能架構：三乘二界面矩陣
+取此一檔，以瀏覽器啟之，則 Windows 三代之藍屏與更新界面，凡六景，皆可觀焉。式樣、腳本悉具其中，雖離線亦可用。所示惟影像耳，無重啟電腦、安裝更新之事。
 
-| 系統版本 | 藍屏界面 | 更新界面 |
-|---|---|---|
-| **Windows 7** | 經典文本藍屏，報錯 `DRIVER_IRQL_NOT_LESS_OR_EQUAL`，附 STOP 碼 `0x000000D1` 及 `nvlddmkm.sys` 驅動崩潰之文，並錄完整內存轉儲之流程 | 黑底「正在配置 Windows 更新」之界面，藍色漸變進度條，戒曰「請勿關閉計算機」 |
-| **Windows 10** | 新式 `:(` 藍屏，SVG 手繪二維碼，停止碼 `CRITICAL_PROCESS_DIED`，附 Bing 檢索之鏈 | 深色界面，綴圓形進度環（SVG stroke-dashoffset 動畫） |
-| **Windows 11** | 更簡 `:(` 藍屏（`#0067c0` 色愈深，留白益多），二維碼並 support.microsoft.com 之鏈 | 圓形進度環，示「正在處理更新 X%」 |
+## 擇景
 
-## 交互設計
+點面板之鈕，或按數字鍵 `1` 至 `6`，即見其景。欲觀 Windows 10 之藍屏，按 `3`，繼按 `→`，則見其更新之景。用手機者，可展屏下之控制欄而擇之。
 
-- **HUD 懸浮面板**（居於右上，毛玻璃之效）：實時示現今所處（如「Windows 10 · 藍屏」），內置三乘二網格按鈕（`1B/1U/2B/2U…`），觸之即達
-- **鍵盤捷鍵**：`↑↓` 以換系統版本，`←→` 以易界面類型，`H` 以隱顯 HUD
-- **動畫仿擬**：凡三套獨立進度動畫（Win7 進度條、藍屏「收集信息百分比」、圓形更新進度環），皆以 `Math.random()` 仿不規律之進退，務求逼真
+| 版本 | 藍屏 | 更新 |
+| --- | --- | --- |
+| Windows 7 | **1** `#s7-bsod`<br>列記憶體傾印之文及停止碼 `0x000000D1` | **2** `#s7-update`<br>黑底藍色進度條 |
+| Windows 10 | **3** `#s10-bsod`<br>有愁容、二維碼及停止碼 | **4** `#s10-update`<br>藍底白字，凡三行，示更新之進度 |
+| Windows 11 | **5** `#s11-bsod`<br>藍色愈深，附二維碼及求助網址 | **6** `#s11-update`<br>底色深，以環示進度 |
 
-## 技術之長
+欲開卷即見某景，於檔址之末綴以相應之片段，如 `win-screens.html#s11-update`。
 
-1. **還原入微**：Win7 藍屏以等寬字體並 `white-space: pre-wrap` 復其文本排版；Win10/11 之色彩、表情符號、右下白色二維碼（SVG path 所繪）皆一一肖其真
-2. **隨形應變**：全屏字號以 `clamp()` 自適，佈局以 vw/vh 為度，不拘何種解像度，俱能全幅呈現
-3. **不假外求**：一文件置諸瀏覽器，直開即用，宜乎演示、戲謔、前端習練之場
+## 操作之法
 
+| 所欲為 | 按鍵 | 滑鼠或觸屏 |
+| --- | --- | --- |
+| 易 Windows 版本 | `↑` `↓` | 上下滑之，文長可捲者則捲其文 |
+| 易藍屏、更新之景 | `←` `→` | 左右滑之 |
+| 隱顯面板 | `H` | 既隱，輕點畫面一次則復現 |
+| 入退全螢幕（視瀏覽器而定） | 按 `F` 入或退，亦可按 `Esc` 退出 | 雙擊畫面 |
+
+凡示進度者，拖移滑桿，即停於所選之處。按 `P` 可暫停或續行，按 `R` 則自 0% 重始。分頁隱時，進度亦止。
 
 ## 案影
 
-![案影](project_screenshot.png)
+![Windows 三代之藍屏及更新界面](project_screenshot.png)
 
 ## 版權
 

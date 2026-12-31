@@ -1,0 +1,43 @@
+name: Publish simulator
+
+on:
+  push:
+    branches: [main]
+    paths: ['releases/v*.md']
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    if: startsWith(github.event.head_commit.message, 'Release v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # Publish only an explicit "Release vX.Y" or "Release vX.Y.Z" commit
+      # with matching release notes. Never overwrite an existing release.
+      - name: Package and publish the standalone page and offline bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          subject="$(git log -1 --format=%s)"
+          [[ "$subject" =~ ^Release\ (v[0-9]+\.[0-9]+(\.[0-9]+)?)$ ]] || exit 0
+          tag="${BASH_REMATCH[1]}"
+          notes="releases/$tag.md"
+          test -s "$notes"
+          test -s win-screens.html
+
+          archive="Windows-Screen-Simulator-$tag.zip"
+          git archive --format=zip --output="$archive" HEAD -- \
+            win-screens.html LICENSE README.md README_Simplified_Chinese.md \
+            README_Classical_Chinese.md project_screenshot.png
+          unzip -tq "$archive"
+          gh release create "$tag" win-screens.html "$archive" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Windows Screen Simulator $tag" --notes-file "$notes"

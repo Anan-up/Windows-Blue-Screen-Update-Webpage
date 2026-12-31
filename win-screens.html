@@ -2,211 +2,201 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Windows 蓝屏 / 更新界面模拟器</title>
 <style>
   :root {
-    --hud-bg: rgba(20, 20, 24, 0.85);
-    --hud-fg: #e8e8ea;
+    color-scheme: dark;
+    font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    --accent: #77ceff;
+    --line: rgb(255 255 255 / 14%);
+    --panel: #111d30;
+    --gutter: clamp(16px, 2vw, 32px);
   }
-  * { margin: 0; padding: 0; box-sizing: border-box; }
-  html, body { width: 100%; height: 100%; overflow: hidden; font-family: "Segoe UI", system-ui, sans-serif; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  [hidden] { display: none !important; }
   body {
-    background: #000;
-    user-select: none; -webkit-user-select: none;
-    -webkit-tap-highlight-color: transparent;
+    display: flex; flex-direction: column; height: 100vh; height: 100dvh;
+    overflow: hidden; background: #000; color: #fff;
+    user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
   }
-
-  /* ---------- 屏幕容器 ---------- */
+  #stage { position: relative; flex: 1; min-height: 0; }
   .screen {
-    position: fixed;
-    inset: 0;
-    display: none;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    opacity: 0;
-    transition: opacity .25s ease;
-    user-select: none; -webkit-user-select: none;
+    position: absolute; inset: 0; overflow: auto; scrollbar-width: thin;
+    display: flex; flex-direction: column; align-items: center; justify-content: safe center;
+    padding: 4vh 7vw; text-align: center; overflow-wrap: anywhere;
+    touch-action: pinch-zoom; overscroll-behavior: contain;
+    opacity: 0; visibility: hidden; pointer-events: none;
+    transition: opacity .18s, visibility 0s .18s;
   }
-  /* 关键：display 与 opacity 必须分两帧切换。
-     原来写成 .active{display:flex;opacity:1}，两者在同一帧生效，浏览器不会产生过渡，淡入其实从未出现。 */
-  .screen.active { display: flex; }
-  .screen.active.shown { opacity: 1; }
-  @media (prefers-reduced-motion: reduce) {
-    .screen { transition: none; }
-  }
+  .screen > * { flex: none; max-width: 100%; }
+  .screen.active { opacity: 1; visibility: visible; pointer-events: auto; transition-delay: 0s; }
+  .screen.scrollable { touch-action: pan-y pinch-zoom; }
 
-  /* ================= Windows 7 蓝屏 (文本模式) ================= */
+  /* Windows 7 */
   #s7-bsod {
-    background: #0000aa;              /* 经典文本模式蓝屏底色 */
-    color: #fff;
-    font-family: "Lucida Console", "Courier New", monospace;
-    font-size: clamp(11px, 1.5vw, 16px);
-    line-height: 1.35;
-    text-align: left;
-    padding: 3vh 6vw 1vh 4vw;
-    justify-content: flex-start;
-    align-items: flex-start;
-    overflow-y: auto;
-    scrollbar-width: none;
-    -ms-overflow-style: none;
+    background: #0000aa; padding: 3vh 4vw; align-items: flex-start; justify-content: flex-start;
+    text-align: left; font: clamp(12px, min(2.22vh, 1.38vw), 24px)/1.35 "Lucida Console", "Courier New", monospace;
   }
-  #s7-bsod::-webkit-scrollbar { display: none; }
-  #s7-bsod .wrap { max-width: 860px; margin: 0; white-space: pre-wrap; text-align: left; }
-  #s7-bsod b { color: #fff; font-weight: 700; }
-
-  /* ================= Windows 7 更新界面 ================= */
+  #s7-bsod .wrap { white-space: pre-wrap; }
   #s7-update {
-    background: #000;
-    color: #fff;
-    font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
-    font-size: clamp(18px, 2.4vw, 30px);
-    text-align: center;
-    gap: 40px;
+    background: #000; gap: clamp(14px, 4vh, 40px);
+    font-size: clamp(18px, 2.4vw, 30px); font-weight: 300;
   }
-  #s7-update .title { font-weight: 300; }
-  #s7-update .sub { font-size: clamp(13px, 1.4vw, 18px); color: #cfcfcf; }
+  #s7-update .sub { font-size: clamp(14px, 1.4vw, 18px); color: #ddd; }
   #s7-update .bar {
     width: min(520px, 70vw); height: 16px;
     border: 2px solid #5a5a5a; border-radius: 2px; overflow: hidden;
   }
-  #s7-update .bar > i {
-    display: block; height: 100%; width: 0%;
-    background: linear-gradient(90deg, #2a6fdb, #5aa0ff);
-    transition: width .3s linear;
+  #s7bar {
+    display: block; height: 100%; transform-origin: left;
+    transform: scaleX(var(--fill, 0)); background: linear-gradient(90deg, #2a6fdb, #5aa0ff);
   }
 
-  /* ================= Windows 10 / 11 蓝屏 ================= */
-  .bsod10 {
-    background: #0078d7;
-    color: #fff;
-    text-align: left;
-    padding: 0 8vw;
-    gap: 18px;
-    align-items: flex-start;
-    font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
-    /* 窗口很矮时内容本会被垂直居中顶掉上端且无法滚到；改成溢出时顶部对齐 + 可滚动 */
-    overflow-y: auto;
-    justify-content: safe center;
-    scrollbar-width: none;
+  /* Windows 10 / 11 蓝屏 */
+  .bsod {
+    background: #0078d7; gap: clamp(16px, 2.8vh, 32px); align-items: flex-start;
+    text-align: left; font-size: clamp(17px, 2.1vw, 32px); line-height: 1.5; font-weight: 300;
   }
-  .bsod10::-webkit-scrollbar { display: none; }
-  .bsod10 .face { font-size: clamp(60px, 11vw, 130px); line-height: 1; font-weight: 300; }
-  .bsod10 .msg { font-size: clamp(16px, 2.2vw, 28px); max-width: 720px; font-weight: 300; }
-  .bsod10 .msg b { font-weight: 600; }
-  .bsod10 .pct { font-size: clamp(16px, 2.2vw, 28px); font-weight: 300; }
-  /* 二维码 + 信息文字：并排放在“xx% 完成”下面，二维码在左、文字在右 */
-  .bsod10 .panel {
-    display: flex;
-    align-items: center;
-    gap: clamp(14px, 2vw, 28px);
-    margin-top: 4px;
-  }
-  .bsod10 .qr {
-    flex: 0 0 auto;
-    width: clamp(92px, 11vw, 144px); height: clamp(92px, 11vw, 144px);
-    background: #fff;
-    padding: 0;
-    border-radius: 6px;
-    box-shadow: 0 2px 10px rgba(0,0,0,.25);
-    display: flex; align-items: center; justify-content: center;
-    overflow: hidden;
-  }
-  .bsod10 .qr svg { width: 100%; height: 100%; display: block; }
-  .bsod10 .info {
-    font-size: clamp(12px, 1.3vw, 16px); color: #d6ecff; max-width: 460px;
-    line-height: 1.6;
-  }
-  /* 窄屏改为上下排列，避免并排挤在一起 */
-  @media (max-width: 560px) {
-    .bsod10 .panel { flex-direction: column; align-items: flex-start; }
-  }
-
-  /* Win11 蓝屏：更简洁，去掉部分文字、留白更多 */
+  .face { font: 300 clamp(76px, min(11vw, 18vh), 160px)/1 "Segoe UI", sans-serif; }
+  .msg span { white-space: nowrap; }
+  .panel { display: flex; gap: clamp(14px, 1.8vw, 28px); align-items: center; margin-top: .3em; }
+  .qr { flex: none; width: clamp(100px, 10vw, 148px); padding: 4px; background: white; }
+  .qr svg { display: block; width: 100%; height: auto; shape-rendering: crispEdges; }
+  .info { min-width: 0; font-size: clamp(13px, 1.22vw, 18px); line-height: 1.65; font-weight: 400; }
   #s11-bsod { background: #0067c0; }
-  #s11-bsod .msg { max-width: 680px; }   /* 保证第二句完整占一行 */
 
-  /* ================= Windows 10 / 11 更新界面 ================= */
-  .upd10 {
-    background: #0d0d12;
-    color: #fff;
-    font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
-    gap: 26px;
-  }
-  .upd10 .ring {
-    width: clamp(34px, 5vw, 72px); height: clamp(34px, 5vw, 72px);
-    transform: rotate(-90deg);
-  }
-  .upd10 .ring circle { fill: none; stroke-width: 6; }
-  .upd10 .ring .track { stroke: #2b2b33; }
-  .upd10 .ring .prog { stroke: #fff; stroke-linecap: round; transition: stroke-dashoffset .4s linear; }
-  .upd10 .pct { font-size: clamp(34px, 6vw, 64px); font-weight: 300; margin-top: -8px; }
-  .upd10 .txt { font-size: clamp(14px, 1.7vw, 20px); color: #cfcfd6; text-align: center; max-width: 640px; line-height: 1.6; }
+  /* Windows 10 / 11 更新 */
+  #s10-update { background: #0078d7; gap: 16px; font-size: clamp(18px, 2.2vw, 30px); }
+  #s11-update { background: #0d0d12; gap: 24px; font-size: clamp(16px, 1.7vw, 20px); line-height: 1.65; }
+  .ring { width: clamp(48px, 5vw, 72px); transform: rotate(-90deg); }
+  .ring circle { fill: none; stroke-width: 6; stroke: #34343c; }
+  .ring .prog { stroke: white; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: var(--remaining, 100); }
+  .playing #s7bar { transition: transform .3s linear; }
+  .playing .prog { transition: stroke-dashoffset .4s linear; }
 
-  /* Win10 更新：经典的蓝色“正在配置更新”界面 —— 只有三行纯文字，无任何标点 */
-  #s10-update { background: #0078d7; gap: 16px; }
-  #s10-update .txt, #s10-update .pct {
-    color: #fff; font-weight: 400; margin-top: 0;
-    font-size: clamp(17px, 2.2vw, 30px); text-align: center;
-  }
-  /* Win10 更新界面没有圆圈，只有三行文字 */
-
-  /* ================= HUD 导航 ================= */
+  /* 桌面面板 */
   #hud {
-    position: fixed; top: 16px; right: 16px; z-index: 50;
-    background: var(--hud-bg); color: var(--hud-fg);
-    border-radius: 12px; padding: 12px 14px;
-    font-size: 13px; line-height: 1.7;
-    backdrop-filter: blur(8px);
-    border: 1px solid rgba(255,255,255,.12);
-    max-width: 260px;
-    transition: opacity .2s;
+    position: absolute; top: var(--gutter); right: var(--gutter); width: 332px;
+    max-height: calc(100% - 2 * var(--gutter)); overflow: auto; scrollbar-width: thin;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
+    box-shadow: 0 12px 36px #0003, 0 2px 6px #0002;
+    color: #f5f8ff; font-size: 14px; font-variant-numeric: tabular-nums;
   }
-  #hud h1 { font-size: 14px; margin-bottom: 6px; font-weight: 600; }
-  #hud .pos { font-weight: 700; color: #7cc4ff; }
-  #hud .grid { display: grid; grid-template-columns: repeat(2, 22px); gap: 6px; margin: 8px 0; }
-  #hud .cell {
-    width: 22px; height: 22px; border-radius: 5px;
-    border: 1px solid rgba(255,255,255,.25);
-    display: flex; align-items: center; justify-content: center;
-    font-size: 10px; cursor: pointer; color: #bbb;
+  button, input { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+  button {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    min-height: 40px; border: 1px solid transparent; border-radius: 7px; background: transparent;
   }
-  #hud .cell.cur { background: #2a6fdb; border-color: #5aa0ff; color: #fff; }
-  #hud .hint { color: #aaa; font-size: 12px; }
-  #hud kbd {
-    background: #2a2a32; border: 1px solid #444; border-radius: 4px;
-    padding: 1px 6px; font-family: inherit; font-size: 11px;
+  button:hover { background: #ffffff14; }
+  button:active { background: #ffffff22; }
+  :focus-visible { outline: 2px solid #ffe498; outline-offset: 2px; }
+  .icon {
+    width: 18px; height: 18px; flex: none;
+    fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round;
   }
-  #hud.hidden { opacity: 0; pointer-events: none; }
+  #hud header, .actions, #playback { display: flex; align-items: center; }
+  #hud header { padding: 12px 14px 10px 18px; justify-content: space-between; }
+  h1 { display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 600; }
+  h1 .icon { width: 23px; height: 23px; color: var(--accent); }
+  #help, #playback button { width: 38px; min-height: 36px; color: #d2e2f6; }
+  #help .icon { width: 21px; height: 21px; }
+  #help[aria-expanded="true"] { color: var(--accent); background: #ffffff14; }
+  #guide { padding: 0 18px 16px; line-height: 1.9; color: #cad8ed; font-size: 13px; }
+  #hud-grid { display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 8px; padding: 0 16px 16px; }
+  .os { display: flex; align-items: center; gap: 9px; font-weight: 500; white-space: nowrap; }
+  .logo { width: 20px; height: 20px; flex: none; }
+  kbd {
+    display: inline-grid; place-items: center; min-width: 18px; height: 19px;
+    font: 12px/1 "Segoe UI", sans-serif; color: #c2d0e4;
+    border: 1px solid #ffffff36; border-radius: 4px;
+  }
+  .cell { background: #ffffff0c; border-color: var(--line); gap: 10px; }
+  .cell:hover { background: #ffffff1f; }
+  .cell[aria-pressed="true"] { background: #0968c5; border-color: #78caff; color: white; font-weight: 600; }
+  .cell[aria-pressed="true"] kbd { color: white; border-color: #ffffff80; }
+  #playback { padding: 7px 13px; border-top: 1px solid var(--line); gap: 2px; }
+  #seek { min-width: 0; flex: 1; margin: 0 10px; height: 32px; accent-color: var(--accent); }
+  #value { color: #e4f1ff; width: 3em; text-align: right; margin-right: 4px; font-size: 13px; }
+  .actions { border-top: 1px solid var(--line); padding: 6px 12px; gap: 6px; }
+  .actions button { flex: 1; color: #e2eaf5; }
+  .actions #picker { display: none; }
+  #status {
+    position: fixed; inset: 16px 12px auto; width: fit-content; margin: auto;
+    color: white; background: #101a2c; border-radius: 8px; padding: 10px 16px; font-size: 14px;
+    pointer-events: none;
+  }
+  #status:empty { display: none; }
+  @media (min-width: 1000px) and (min-height: 480px) {
+    body:has(#hud:not([hidden])) .bsod { padding-right: max(7vw, 380px); }
+    body:has(#hud:not([hidden])) #s7-bsod { padding-right: 380px; font-size: clamp(12px, min(2.22vh, calc((96vw - 380px) / 47)), 24px); }
+    body:has(#hud:not([hidden])) #s7-update .bar { max-width: calc(100vw - 760px); }
+  }
+  /* 小屏收起为底栏，给正文留下独立的滚动区域。 */
+  @media (max-width: 999px), (max-height: 479px) {
+    #hud {
+      position: relative; inset: auto; width: 100%; max-height: 85%;
+      border: 0; border-top: 1px solid var(--line); border-radius: 0;
+      padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+      box-shadow: none;
+    }
+    #hud header, #guide, #hud:not(.expanded) #choices, .actions kbd, .actions .label { display: none; }
+    #choices, .actions { max-width: 520px; margin: auto; }
+    #hud-grid { padding: 14px; }
+    #s7-bsod .wrap span { white-space: normal; }
+    #hud button { min-height: 44px; }
+    .actions { padding: 5px 12px; border: 0; }
+    .expanded .actions { border-top: 1px solid var(--line); }
+    .actions button { flex: none; width: 44px; }
+    .actions #picker { display: inline-flex; width: auto; flex: 1; justify-content: flex-start; gap: 10px; padding: 0 6px; }
+    #picker .chevron { color: var(--accent); width: 16px; }
+    .expanded .chevron { transform: rotate(180deg); }
+    .os { gap: 6px; }
+  }
+  @media (max-height: 360px) {
+    #hud-grid { gap: 4px; padding-block: 8px; }
+    #playback { padding-block: 2px; }
+    .actions { position: sticky; bottom: 0; background: var(--panel); }
+  }
+  @media (max-width: 580px) {
+    .panel { flex-direction: column; align-items: flex-start; }
+    .bsod { gap: 15px; padding: 24px 6vw; }
+    #s7-bsod { padding: 18px 4vw; line-height: 1.45; }
+  }
+  @media (max-width: 355px) {
+    .os .logo, #picker .logo { display: none; }
+    #hud-grid, .cell { gap: 5px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .screen, .playing #s7bar, .playing .prog { transition: none; }
+  }
 
 </style>
 </head>
 <body>
-
+<main id="stage" aria-label="模拟画面">
   <!-- ============ Windows 7 蓝屏 ============ -->
-  <section class="screen" id="s7-bsod" data-row="0" data-col="0">
-    <div class="wrap">
-A problem has been detected and Windows has been shut down to prevent damage
-to your computer.
+  <section class="screen" id="s7-bsod">
+    <div class="wrap" lang="en"><span>A problem has been detected and Windows has been shut down to prevent damage
+to your computer.</span>
 
 <b>DRIVER_IRQL_NOT_LESS_OR_EQUAL</b>
 
-If this is the first time you've seen this Stop error screen,
+<span>If this is the first time you've seen this Stop error screen,
 restart your computer. If this screen appears again, follow these
-steps:
+steps:</span>
 
-Check to make sure any new hardware or software is properly installed.
+<span>Check to make sure any new hardware or software is properly installed.
 If this is a new installation, ask your hardware or software manufacturer
-for any Windows updates you might need.
+for any Windows updates you might need.</span>
 
-If problems continue, disable or remove any newly installed hardware
-or software. Disable BIOS memory options such as caching or shadowing.
+<span>If problems continue, disable or remove any newly installed hardware
+or software. Disable BIOS memory options such as caching or shadowing.</span>
 
 Technical information:
 
-*** STOP: 0x000000D1 (0x0000000000000028, 0x0000000000000002,
-                 0x0000000000000000, 0xFFFFF8800123A4B0)
+<span>*** STOP: 0x000000D1 (0x0000000000000028, 0x0000000000000002,
+                 0x0000000000000000, 0xFFFFF8800123A4B0)</span>
 
 ***  nvlddmkm.sys - Address FFFFF8800123A4B0 base at FFFFF88001100000
 
@@ -214,25 +204,25 @@ Collecting data for crash dump ...
 Initializing disk for crash dump ...
 Beginning dump of physical memory.
 Memory dump complete.
-Contact your system administrator or technical support group for further
-assistance.</div>
+<span>Contact your system administrator or technical support group for further
+assistance.</span></div>
   </section>
 
   <!-- ============ Windows 7 更新 ============ -->
-  <section class="screen" id="s7-update" data-row="0" data-col="1">
+  <section class="screen" id="s7-update" data-interval="900" data-step="5">
     <div class="title">正在配置 Windows 更新</div>
     <div class="bar"><i id="s7bar"></i></div>
-    <div class="sub" id="s7sub">0% 已完成</div>
+    <div class="sub"><span data-progress>0</span>% 已完成</div>
     <div class="sub">请勿关闭计算机。</div>
   </section>
 
   <!-- ============ Windows 10 蓝屏 ============ -->
-  <section class="screen bsod10" id="s10-bsod" data-row="1" data-col="0">
-    <div class="face">:(</div>
-    <div class="msg">您的电脑遇到问题，需要重新启动。<br>我们只收集某些错误信息，然后为你重新启动。</div>
-    <div class="pct" id="s10pct">0% 完成</div>
+  <section class="screen bsod" id="s10-bsod" data-start="12" data-interval="1100" data-step="3">
+    <div class="face" aria-hidden="true">:(</div>
+    <div class="msg">你的电脑遇到问题，需要重新启动。<br>我们只收集某些错误信息，<span>然后为你重新启动。</span></div>
+    <div class="pct"><span data-progress>0</span>% 完成</div>
     <div class="panel">
-      <div class="qr"><svg xmlns="http://www.w3.org/2000/svg" width="410" height="410" viewBox="0 0 410 410" class="segno"><path transform="scale(10)" class="qrrect" stroke="#000" d="M2 2.5h7m1 0h3m1 0h1m2 0h3m1 0h5m1 0h1m1 0h1m2 0h7m-37 1h1m5 0h1m2 0h2m1 0h3m3 0h1m1 0h2m2 0h3m3 0h1m5 0h1m-37 1h1m1 0h3m1 0h1m1 0h1m1 0h2m4 0h10m1 0h2m1 0h1m1 0h3m1 0h1m-37 1h1m1 0h3m1 0h1m3 0h4m3 0h2m2 0h5m4 0h1m1 0h3m1 0h1m-37 1h1m1 0h3m1 0h1m3 0h3m3 0h1m1 0h1m2 0h2m2 0h2m3 0h1m1 0h3m1 0h1m-37 1h1m5 0h1m1 0h2m4 0h2m1 0h2m3 0h1m1 0h2m4 0h1m5 0h1m-37 1h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7m-28 1h2m2 0h3m1 0h1m1 0h2m1 0h1m4 0h2m-29 1h1m1 0h1m3 0h2m3 0h1m3 0h1m1 0h1m2 0h2m1 0h3m5 0h1m2 0h1m1 0h1m-36 1h1m3 0h1m6 0h2m3 0h1m2 0h1m3 0h2m2 0h2m1 0h1m1 0h4m-37 1h1m1 0h2m2 0h4m4 0h2m4 0h1m1 0h3m2 0h1m2 0h1m1 0h1m3 0h1m-34 1h2m4 0h1m1 0h4m3 0h3m1 0h1m1 0h1m2 0h4m1 0h2m-34 1h2m1 0h1m1 0h2m3 0h1m3 0h2m4 0h1m2 0h2m3 0h1m1 0h1m2 0h1m2 0h1m-36 1h1m1 0h2m2 0h1m1 0h1m1 0h1m1 0h4m1 0h3m2 0h3m1 0h5m1 0h1m2 0h1m-35 1h1m2 0h3m2 0h1m2 0h1m1 0h1m1 0h3m1 0h1m1 0h1m3 0h1m2 0h1m2 0h2m1 0h1m-36 1h1m2 0h1m3 0h2m1 0h2m1 0h3m1 0h1m5 0h1m1 0h1m4 0h3m1 0h2m-36 1h1m2 0h3m4 0h1m2 0h1m1 0h3m2 0h5m4 0h3m2 0h2m-37 1h1m3 0h1m2 0h1m4 0h2m2 0h1m1 0h1m2 0h1m2 0h1m3 0h1m2 0h1m1 0h1m1 0h2m-36 1h1m2 0h6m4 0h1m1 0h1m2 0h1m1 0h3m2 0h3m1 0h2m1 0h2m1 0h1m-37 1h1m1 0h3m2 0h2m4 0h1m1 0h2m1 0h1m4 0h2m1 0h1m1 0h3m2 0h1m-33 1h2m2 0h2m1 0h1m1 0h2m1 0h2m1 0h1m2 0h2m1 0h1m1 0h1m3 0h1m1 0h2m1 0h1m1 0h1m-36 1h2m5 0h1m1 0h1m1 0h1m1 0h8m1 0h3m2 0h4m5 0h1m-37 1h1m1 0h1m1 0h3m1 0h1m1 0h2m2 0h3m2 0h1m1 0h3m2 0h4m3 0h2m1 0h1m-37 1h1m3 0h2m1 0h4m1 0h1m3 0h2m1 0h2m2 0h1m2 0h2m1 0h1m1 0h3m1 0h2m-36 1h1m2 0h3m1 0h4m3 0h1m1 0h1m1 0h5m1 0h1m1 0h2m1 0h1m1 0h1m2 0h1m-34 1h1m1 0h2m1 0h3m1 0h4m5 0h2m2 0h2m2 0h1m2 0h1m1 0h1m2 0h1m-37 1h3m3 0h1m2 0h1m1 0h1m2 0h2m2 0h1m1 0h1m2 0h1m3 0h1m2 0h1m3 0h1m1 0h1m-34 1h2m4 0h2m7 0h3m1 0h2m2 0h1m2 0h2m4 0h1m-36 1h4m2 0h4m5 0h1m2 0h1m4 0h1m3 0h7m2 0h1m-29 1h5m1 0h3m3 0h5m3 0h1m3 0h1m3 0h1m-37 1h7m1 0h1m1 0h1m1 0h2m1 0h1m1 0h3m3 0h1m1 0h1m2 0h1m1 0h1m1 0h1m2 0h2m-37 1h1m5 0h1m3 0h3m2 0h1m2 0h1m1 0h2m1 0h2m1 0h3m3 0h1m-33 1h1m1 0h3m1 0h1m2 0h1m1 0h3m1 0h4m2 0h1m3 0h1m1 0h6m2 0h2m-37 1h1m1 0h3m1 0h1m2 0h2m3 0h1m1 0h3m5 0h3m1 0h1m3 0h1m1 0h1m-35 1h1m1 0h3m1 0h1m1 0h1m1 0h4m2 0h1m1 0h2m1 0h3m1 0h1m3 0h1m1 0h2m3 0h1m-37 1h1m5 0h1m8 0h2m1 0h1m3 0h2m2 0h1m5 0h2m-34 1h7m1 0h1m1 0h3m1 0h1m4 0h1m2 0h3m1 0h1m1 0h1m2 0h1m1 0h2m1 0h1"/></svg></div>
+      <div class="qr" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="410" height="410" viewBox="0 0 410 410" class="segno"><path transform="scale(10)" class="qrrect" stroke="#000" d="M2 2.5h7m1 0h3m1 0h1m2 0h3m1 0h5m1 0h1m1 0h1m2 0h7m-37 1h1m5 0h1m2 0h2m1 0h3m3 0h1m1 0h2m2 0h3m3 0h1m5 0h1m-37 1h1m1 0h3m1 0h1m1 0h1m1 0h2m4 0h10m1 0h2m1 0h1m1 0h3m1 0h1m-37 1h1m1 0h3m1 0h1m3 0h4m3 0h2m2 0h5m4 0h1m1 0h3m1 0h1m-37 1h1m1 0h3m1 0h1m3 0h3m3 0h1m1 0h1m2 0h2m2 0h2m3 0h1m1 0h3m1 0h1m-37 1h1m5 0h1m1 0h2m4 0h2m1 0h2m3 0h1m1 0h2m4 0h1m5 0h1m-37 1h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7m-28 1h2m2 0h3m1 0h1m1 0h2m1 0h1m4 0h2m-29 1h1m1 0h1m3 0h2m3 0h1m3 0h1m1 0h1m2 0h2m1 0h3m5 0h1m2 0h1m1 0h1m-36 1h1m3 0h1m6 0h2m3 0h1m2 0h1m3 0h2m2 0h2m1 0h1m1 0h4m-37 1h1m1 0h2m2 0h4m4 0h2m4 0h1m1 0h3m2 0h1m2 0h1m1 0h1m3 0h1m-34 1h2m4 0h1m1 0h4m3 0h3m1 0h1m1 0h1m2 0h4m1 0h2m-34 1h2m1 0h1m1 0h2m3 0h1m3 0h2m4 0h1m2 0h2m3 0h1m1 0h1m2 0h1m2 0h1m-36 1h1m1 0h2m2 0h1m1 0h1m1 0h1m1 0h4m1 0h3m2 0h3m1 0h5m1 0h1m2 0h1m-35 1h1m2 0h3m2 0h1m2 0h1m1 0h1m1 0h3m1 0h1m1 0h1m3 0h1m2 0h1m2 0h2m1 0h1m-36 1h1m2 0h1m3 0h2m1 0h2m1 0h3m1 0h1m5 0h1m1 0h1m4 0h3m1 0h2m-36 1h1m2 0h3m4 0h1m2 0h1m1 0h3m2 0h5m4 0h3m2 0h2m-37 1h1m3 0h1m2 0h1m4 0h2m2 0h1m1 0h1m2 0h1m2 0h1m3 0h1m2 0h1m1 0h1m1 0h2m-36 1h1m2 0h6m4 0h1m1 0h1m2 0h1m1 0h3m2 0h3m1 0h2m1 0h2m1 0h1m-37 1h1m1 0h3m2 0h2m4 0h1m1 0h2m1 0h1m4 0h2m1 0h1m1 0h3m2 0h1m-33 1h2m2 0h2m1 0h1m1 0h2m1 0h2m1 0h1m2 0h2m1 0h1m1 0h1m3 0h1m1 0h2m1 0h1m1 0h1m-36 1h2m5 0h1m1 0h1m1 0h1m1 0h8m1 0h3m2 0h4m5 0h1m-37 1h1m1 0h1m1 0h3m1 0h1m1 0h2m2 0h3m2 0h1m1 0h3m2 0h4m3 0h2m1 0h1m-37 1h1m3 0h2m1 0h4m1 0h1m3 0h2m1 0h2m2 0h1m2 0h2m1 0h1m1 0h3m1 0h2m-36 1h1m2 0h3m1 0h4m3 0h1m1 0h1m1 0h5m1 0h1m1 0h2m1 0h1m1 0h1m2 0h1m-34 1h1m1 0h2m1 0h3m1 0h4m5 0h2m2 0h2m2 0h1m2 0h1m1 0h1m2 0h1m-37 1h3m3 0h1m2 0h1m1 0h1m2 0h2m2 0h1m1 0h1m2 0h1m3 0h1m2 0h1m3 0h1m1 0h1m-34 1h2m4 0h2m7 0h3m1 0h2m2 0h1m2 0h2m4 0h1m-36 1h4m2 0h4m5 0h1m2 0h1m4 0h1m3 0h7m2 0h1m-29 1h5m1 0h3m3 0h5m3 0h1m3 0h1m3 0h1m-37 1h7m1 0h1m1 0h1m1 0h2m1 0h1m1 0h3m3 0h1m1 0h1m2 0h1m1 0h1m1 0h1m2 0h2m-37 1h1m5 0h1m3 0h3m2 0h1m2 0h1m1 0h2m1 0h2m1 0h3m3 0h1m-33 1h1m1 0h3m1 0h1m2 0h1m1 0h3m1 0h4m2 0h1m3 0h1m1 0h6m2 0h2m-37 1h1m1 0h3m1 0h1m2 0h2m3 0h1m1 0h3m5 0h3m1 0h1m3 0h1m1 0h1m-35 1h1m1 0h3m1 0h1m1 0h1m1 0h4m2 0h1m1 0h2m1 0h3m1 0h1m3 0h1m1 0h2m3 0h1m-37 1h1m5 0h1m8 0h2m1 0h1m3 0h2m2 0h1m5 0h2m-34 1h7m1 0h1m1 0h3m1 0h1m4 0h1m2 0h3m1 0h1m1 0h1m2 0h1m1 0h2m1 0h1"/></svg></div>
       <div class="info">
         如需了解更多信息，可访问：
         <br>https://www.bing.com/search?q=Windows+stop+code
@@ -243,19 +233,19 @@ assistance.</div>
   </section>
 
   <!-- ============ Windows 10 更新 ============ -->
-  <section class="screen upd10" id="s10-update" data-row="1" data-col="1">
+  <section class="screen" id="s10-update" data-interval="900" data-step="3">
     <div class="txt">正在配置更新</div>
-    <div class="pct">已完成<span id="s10upd">0</span>%</div>
+    <div class="pct">已完成<span data-progress>0</span>%</div>
     <div class="txt">请不要关闭你的计算机</div>
   </section>
 
   <!-- ============ Windows 11 蓝屏 ============ -->
-  <section class="screen bsod10" id="s11-bsod" data-row="2" data-col="0">
-    <div class="face">:(</div>
-    <div class="msg">你的电脑遇到了一个问题，需要重新启动。<br>我们会自动为你收集一些错误信息，然后重新启动。</div>
-    <div class="pct" id="s11pct">0% 完成</div>
+  <section class="screen bsod" id="s11-bsod" data-start="35" data-interval="1100" data-step="3">
+    <div class="face" aria-hidden="true">:(</div>
+    <div class="msg">你的电脑遇到了一个问题，需要重新启动。<br>我们会自动为你收集一些错误信息，<span>然后重新启动。</span></div>
+    <div class="pct"><span data-progress>0</span>% 完成</div>
     <div class="panel">
-      <div class="qr"><svg xmlns="http://www.w3.org/2000/svg" width="370" height="370" viewBox="0 0 370 370" class="segno"><path transform="scale(10)" class="qrrect" stroke="#000" d="M2 2.5h7m2 0h1m1 0h2m1 0h3m2 0h1m3 0h1m2 0h7m-33 1h1m5 0h1m2 0h1m2 0h1m2 0h1m1 0h1m2 0h2m1 0h2m1 0h1m5 0h1m-33 1h1m1 0h3m1 0h1m4 0h1m2 0h1m2 0h4m1 0h1m3 0h1m1 0h3m1 0h1m-33 1h1m1 0h3m1 0h1m2 0h5m3 0h1m4 0h1m1 0h1m1 0h1m1 0h3m1 0h1m-33 1h1m1 0h3m1 0h1m9 0h1m1 0h3m2 0h1m2 0h1m1 0h3m1 0h1m-33 1h1m5 0h1m1 0h2m1 0h2m4 0h1m1 0h1m4 0h1m1 0h1m5 0h1m-33 1h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7m-23 1h2m2 0h1m2 0h2m1 0h3m-23 1h1m2 0h1m1 0h2m1 0h3m2 0h4m4 0h1m1 0h3m1 0h1m-24 1h2m3 0h1m2 0h1m3 0h1m3 0h1m1 0h1m1 0h4m4 0h1m-33 1h1m1 0h1m2 0h2m2 0h3m4 0h2m1 0h4m1 0h1m1 0h3m1 0h1m1 0h1m-32 1h1m1 0h1m6 0h3m1 0h1m1 0h2m2 0h3m2 0h2m1 0h2m1 0h2m-31 1h5m1 0h3m4 0h1m4 0h2m3 0h2m2 0h1m1 0h1m-32 1h3m1 0h2m1 0h2m2 0h3m1 0h2m2 0h3m2 0h1m1 0h1m1 0h2m1 0h2m-33 1h7m1 0h1m1 0h1m1 0h2m9 0h1m1 0h2m2 0h3m-32 1h1m1 0h2m1 0h1m2 0h4m3 0h1m1 0h5m1 0h2m1 0h1m1 0h2m1 0h1m-32 1h8m2 0h2m5 0h1m1 0h1m1 0h1m1 0h1m2 0h1m1 0h1m2 0h1m-32 1h2m1 0h3m1 0h2m1 0h5m1 0h1m4 0h1m1 0h2m2 0h1m1 0h1m1 0h1m-29 1h2m1 0h1m2 0h3m1 0h1m4 0h1m3 0h1m1 0h2m4 0h3m-33 1h2m2 0h1m3 0h2m1 0h1m2 0h1m1 0h4m1 0h3m1 0h3m3 0h1m-31 1h1m1 0h1m1 0h3m1 0h6m1 0h3m2 0h5m5 0h1m-31 1h5m4 0h3m2 0h4m1 0h1m5 0h1m3 0h3m-33 1h2m1 0h1m1 0h2m2 0h1m1 0h2m2 0h1m1 0h1m1 0h1m1 0h2m2 0h3m1 0h1m2 0h1m-32 1h1m2 0h1m3 0h2m6 0h1m4 0h1m1 0h1m3 0h3m1 0h2m-33 1h1m3 0h1m1 0h1m1 0h2m1 0h2m1 0h4m1 0h3m2 0h6m1 0h2m-25 1h1m2 0h1m1 0h2m3 0h3m1 0h1m1 0h1m3 0h2m2 0h1m-33 1h7m2 0h2m1 0h1m1 0h1m1 0h1m3 0h1m3 0h1m1 0h1m1 0h4m-32 1h1m5 0h1m1 0h1m1 0h1m2 0h1m2 0h1m2 0h1m1 0h2m1 0h1m3 0h1m2 0h1m-32 1h1m1 0h3m1 0h1m3 0h2m1 0h1m1 0h2m3 0h3m1 0h6m1 0h1m-32 1h1m1 0h3m1 0h1m1 0h1m2 0h1m3 0h1m7 0h1m2 0h1m1 0h2m-30 1h1m1 0h3m1 0h1m3 0h1m1 0h2m9 0h3m2 0h2m2 0h1m-33 1h1m5 0h1m3 0h2m2 0h4m1 0h1m1 0h1m2 0h2m-26 1h7m1 0h2m1 0h1m2 0h1m1 0h1m1 0h1m2 0h1m2 0h3m1 0h2m1 0h1"/></svg></div>
+      <div class="qr" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="370" height="370" viewBox="0 0 370 370" class="segno"><path transform="scale(10)" class="qrrect" stroke="#000" d="M2 2.5h7m2 0h1m1 0h2m1 0h3m2 0h1m3 0h1m2 0h7m-33 1h1m5 0h1m2 0h1m2 0h1m2 0h1m1 0h1m2 0h2m1 0h2m1 0h1m5 0h1m-33 1h1m1 0h3m1 0h1m4 0h1m2 0h1m2 0h4m1 0h1m3 0h1m1 0h3m1 0h1m-33 1h1m1 0h3m1 0h1m2 0h5m3 0h1m4 0h1m1 0h1m1 0h1m1 0h3m1 0h1m-33 1h1m1 0h3m1 0h1m9 0h1m1 0h3m2 0h1m2 0h1m1 0h3m1 0h1m-33 1h1m5 0h1m1 0h2m1 0h2m4 0h1m1 0h1m4 0h1m1 0h1m5 0h1m-33 1h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7m-23 1h2m2 0h1m2 0h2m1 0h3m-23 1h1m2 0h1m1 0h2m1 0h3m2 0h4m4 0h1m1 0h3m1 0h1m-24 1h2m3 0h1m2 0h1m3 0h1m3 0h1m1 0h1m1 0h4m4 0h1m-33 1h1m1 0h1m2 0h2m2 0h3m4 0h2m1 0h4m1 0h1m1 0h3m1 0h1m1 0h1m-32 1h1m1 0h1m6 0h3m1 0h1m1 0h2m2 0h3m2 0h2m1 0h2m1 0h2m-31 1h5m1 0h3m4 0h1m4 0h2m3 0h2m2 0h1m1 0h1m-32 1h3m1 0h2m1 0h2m2 0h3m1 0h2m2 0h3m2 0h1m1 0h1m1 0h2m1 0h2m-33 1h7m1 0h1m1 0h1m1 0h2m9 0h1m1 0h2m2 0h3m-32 1h1m1 0h2m1 0h1m2 0h4m3 0h1m1 0h5m1 0h2m1 0h1m1 0h2m1 0h1m-32 1h8m2 0h2m5 0h1m1 0h1m1 0h1m1 0h1m2 0h1m1 0h1m2 0h1m-32 1h2m1 0h3m1 0h2m1 0h5m1 0h1m4 0h1m1 0h2m2 0h1m1 0h1m1 0h1m-29 1h2m1 0h1m2 0h3m1 0h1m4 0h1m3 0h1m1 0h2m4 0h3m-33 1h2m2 0h1m3 0h2m1 0h1m2 0h1m1 0h4m1 0h3m1 0h3m3 0h1m-31 1h1m1 0h1m1 0h3m1 0h6m1 0h3m2 0h5m5 0h1m-31 1h5m4 0h3m2 0h4m1 0h1m5 0h1m3 0h3m-33 1h2m1 0h1m1 0h2m2 0h1m1 0h2m2 0h1m1 0h1m1 0h1m1 0h2m2 0h3m1 0h1m2 0h1m-32 1h1m2 0h1m3 0h2m6 0h1m4 0h1m1 0h1m3 0h3m1 0h2m-33 1h1m3 0h1m1 0h1m1 0h2m1 0h2m1 0h4m1 0h3m2 0h6m1 0h2m-25 1h1m2 0h1m1 0h2m3 0h3m1 0h1m1 0h1m3 0h2m2 0h1m-33 1h7m2 0h2m1 0h1m1 0h1m1 0h1m3 0h1m3 0h1m1 0h1m1 0h4m-32 1h1m5 0h1m1 0h1m1 0h1m2 0h1m2 0h1m2 0h1m1 0h2m1 0h1m3 0h1m2 0h1m-32 1h1m1 0h3m1 0h1m3 0h2m1 0h1m1 0h2m3 0h3m1 0h6m1 0h1m-32 1h1m1 0h3m1 0h1m1 0h1m2 0h1m3 0h1m7 0h1m2 0h1m1 0h2m-30 1h1m1 0h3m1 0h1m3 0h1m1 0h2m9 0h3m2 0h2m2 0h1m-33 1h1m5 0h1m3 0h2m2 0h4m1 0h1m1 0h1m2 0h2m-26 1h7m1 0h2m1 0h1m2 0h1m1 0h1m1 0h1m2 0h1m2 0h3m1 0h2m1 0h1"/></svg></div>
       <div class="info">
         获取更多帮助请访问
         https://support.microsoft.com
@@ -265,268 +255,356 @@ assistance.</div>
   </section>
 
   <!-- ============ Windows 11 更新 ============ -->
-  <section class="screen upd10" id="s11-update" data-row="2" data-col="1">
-    <svg class="ring" viewBox="0 0 100 100">
+  <section class="screen" id="s11-update" data-interval="800" data-step="2">
+    <svg class="ring" aria-hidden="true" viewBox="0 0 100 100">
       <circle class="track" cx="50" cy="50" r="44"></circle>
-      <circle class="prog" id="s11ring" cx="50" cy="50" r="44"></circle>
+      <circle class="prog" pathLength="100" cx="50" cy="50" r="44"></circle>
     </svg>
-    <div class="txt">正在处理更新 <span id="s11upd2">0</span>%。<br>请勿关闭你的电脑。</div>
+    <div class="txt">正在处理更新 <span data-progress>0</span>%。<br>请勿关闭你的电脑。</div>
   </section>
+</main>
 
-  <!-- ============ HUD ============ -->
-  <div id="hud">
-    <h1>Windows 界面模拟器</h1>
-    <div>当前：<span class="pos" id="hud-pos">Windows 7 · 蓝屏</span></div>
-    <div class="grid" id="hud-grid"></div>
-    <div class="hint">
-      <kbd>↑</kbd><kbd>↓</kbd> 切换系统版本<br>
-      <kbd>←</kbd><kbd>→</kbd> 切换界面类型<br>
-      <kbd>1</kbd>–<kbd>6</kbd> 直接选择 · <kbd>F</kbd> 全屏<br>
-      <kbd>H</kbd> 隐藏/显示此面板<br>
-      触屏可直接滑动切换
+  <aside id="hud" aria-label="Windows 界面模拟器">
+    <header>
+      <h1>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8m-4-4v4M5 10h3l2-4 3 8 2-4h4"/></svg>
+        Windows 界面模拟器
+      </h1>
+      <button id="help" aria-controls="guide" aria-expanded="false" aria-label="快捷键" title="快捷键">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.2M10 9h.2M14 9h.2M18 9h.2M6 12h.2M10 12h.2M14 12h.2M18 12h.2M8 15h8"/></svg>
+      </button>
+    </header>
+    <div id="guide" hidden>
+      ↑ ↓ 切换版本　← → 切换界面　1–6 直选<br>
+      P 暂停或继续　R 重播　F 全屏　H 隐藏<br>
+      拖动进度条可暂停，单击画面可找回面板。
     </div>
-  </div>
+    <div id="choices">
+      <div id="hud-grid" role="group" aria-label="选择模拟界面">
+        <div class="os">
+          <svg class="logo" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#ff6738" d="M4 4Q8 2 13 4L11 12Q6 10 2 12Z"/>
+            <path fill="#9cdb32" d="M14 4.5Q18 6.5 23 4L21 12Q17 14 12 12.5Z"/>
+            <path fill="#3db8ff" d="M1.8 13Q6 11 10.8 13L8.8 21Q4 19 0 21Z"/>
+            <path fill="#ffca30" d="M11.8 13.5Q16 15.5 20.8 13L18.8 21Q14 23 9.8 21.5Z"/>
+          </svg>Windows 7
+        </div>
+        <div class="os">
+          <svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><path fill="#38b9ff" d="M1 4L10 2.8V11.3H1ZM11.2 2.6L23 1V11.3H11.2ZM1 12.5H10V21.2L1 20ZM11.2 12.5H23V23L11.2 21.4Z"/></svg>Windows 10
+        </div>
+        <div class="os">
+          <svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4c98ff" d="M1 1h10.3v10.3H1zm11.7 0H23v10.3H12.7zM1 12.7h10.3V23H1zm11.7 0H23V23H12.7z"/></svg>Windows 11
+        </div>
+      </div>
+      <div id="playback" hidden>
+        <button id="play" aria-keyshortcuts="P">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path id="play-icon" fill="currentColor" stroke="none"/></svg>
+        </button>
+        <button id="restart" aria-keyshortcuts="R" aria-label="重播" title="重播 (R)">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v6h6M3.5 11A8.5 8.5 0 1 1 6 18"/></svg>
+        </button>
+        <input id="seek" type="range" min="0" max="100" value="0" aria-label="模拟进度" title="拖动进度条可暂停">
+        <span id="value" aria-hidden="true"></span>
+      </div>
+    </div>
+    <div class="actions">
+      <button id="picker" aria-controls="choices" aria-expanded="false">
+        <span id="hud-pos"></span>
+        <svg class="icon chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>
+      </button>
+      <button id="hide" aria-label="隐藏面板" aria-keyshortcuts="H" title="隐藏面板 (H)，点按画面可恢复">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 3 18 18M9 5.5a10 10 0 0 1 3-.5c6.5 0 10 7 10 7a17 17 0 0 1-3 4M6 6.5a16 16 0 0 0-4 5.5s3.5 7 10 7c1.8 0 3.4-.4 4.8-1.2M10 10a3 3 0 0 0 4 4"/></svg>
+        <span class="label">隐藏面板</span><kbd>H</kbd>
+      </button>
+      <button id="fullscreen" aria-label="全屏" aria-keyshortcuts="F" title="全屏 (F)">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path id="fs-icon"/></svg>
+        <span class="label">全屏</span><kbd>F</kbd>
+      </button>
+    </div>
+  </aside>
+  <div id="status" role="status"></div>
+  <noscript>请开启 JavaScript 以运行 Windows 界面模拟器。</noscript>
 
 <script>
-(function () {
-  const osNames = ["Windows 7", "Windows 10", "Windows 11"];
-  const typeNames = ["蓝屏", "更新界面"];
-  const screens = [];
-  let row = 0, col = 0;
+(() => {
+  "use strict";
+  const $ = selector => document.querySelector(selector);
+  const stage = $("#stage");
+  const hud = $("#hud");
+  const picker = $("#picker");
+  const play = $("#play");
+  const seek = $("#seek");
+  const fullscreen = $("#fullscreen");
+  const screens = Array.from(stage.querySelectorAll(".screen"));
+  const systems = Array.from(hud.querySelectorAll(".os"));
+  const types = ["蓝屏", "更新"];
+  const buttons = [];
+  let current = -1;
 
-  // 收集所有屏幕
-  document.querySelectorAll(".screen").forEach(el => {
-    screens.push({
-      el,
-      row: +el.dataset.row,
-      col: +el.dataset.col
+  systems.forEach(system => {
+    let after = system;
+    types.forEach(type => {
+      const index = buttons.length;
+      const shortcut = String(index + 1);
+      const label = system.textContent.trim() + " · " + type;
+      const button = document.createElement("button");
+      button.className = "cell";
+      button.setAttribute("aria-label", label);
+      button.setAttribute("aria-keyshortcuts", shortcut);
+      button.textContent = type;
+      const key = document.createElement("kbd");
+      key.textContent = shortcut;
+      button.append(key);
+      button.onclick = () => {
+        show(index);
+        if (hud.classList.contains("expanded")) expand(false);
+      };
+      after.after(button);
+      after = button;
+      buttons.push(button);
+      screens[index].setAttribute("aria-label", label);
     });
   });
 
-  function key(r, c) { return r + "-" + c; }
-  const map = {};
-  screens.forEach(s => { map[key(s.row, s.col)] = s; });
+  // 只为当前动画安排下一步。静态页、暂停及后台均无进度计时器。
+  let progressTimer;
+  let progress = 0;
+  let counter;
+  let paused = false;
 
-  const hud = document.getElementById("hud");
+  function draw(value) {
+    progress = value;
+    counter.textContent = value;
+    seek.value = value;
+    seek.setAttribute("aria-valuetext", value + "%");
+    $("#value").textContent = value + "%";
+    const screen = screens[current];
+    screen.classList.toggle("playing", value > 0 && !paused);
+    if (screen.id === "s7-update") screen.style.setProperty("--fill", value / 100);
+    if (screen.id === "s11-update") screen.style.setProperty("--remaining", 100 - value);
+  }
 
-  // 构建 HUD 小格子
-  const grid = document.getElementById("hud-grid");
-  for (let r = 0; r < 3; r++) {
-    for (let c = 0; c < 2; c++) {
-      const d = document.createElement("div");
-      d.className = "cell";
-      d.textContent = (r + 1) + (c === 0 ? "B" : "U");
-      d.dataset.r = r; d.dataset.c = c;
-      d.title = osNames[r] + " · " + typeNames[c];
-      d.addEventListener("click", () => go(r, c));
-      grid.appendChild(d);
+  function schedule() {
+    clearTimeout(progressTimer);
+    if (!counter || paused || document.hidden) return;
+    const { interval, step } = screens[current].dataset;
+    progressTimer = setTimeout(() => {
+      const delta = 1 + Math.floor(Math.random() * Number(step));
+      draw(progress === 100 ? 0 : Math.min(100, progress + delta));
+      schedule();
+    }, progress === 100 ? 3600 : Number(interval));
+  }
+
+  function setPlayback(value, pause) {
+    if (!counter) return;
+    paused = pause;
+    draw(value);
+    const label = paused ? "继续" : "暂停";
+    play.setAttribute("aria-label", label);
+    play.title = label + " (P)";
+    $("#play-icon").setAttribute("d", paused ? "M6 3v18l15-9z" : "M5 4h5v16H5zm9 0h5v16h-5z");
+    schedule();
+  }
+
+  play.onclick = () => setPlayback(progress, !paused);
+  $("#restart").onclick = () => setPlayback(0, false);
+  seek.oninput = () => setPlayback(seek.valueAsNumber, true);
+  document.addEventListener("visibilitychange", schedule);
+
+  function updateScroll() {
+    const screen = screens[current];
+    screen.classList.toggle("scrollable", screen.scrollHeight > screen.clientHeight + 1);
+  }
+
+  // DOM 顺序、数字键和上下左右导航共用同一组索引。
+  function show(index, updateURL = true) {
+    if (!screens[index] || current === index) return;
+    current = index;
+    const screen = screens[index];
+    screens.forEach((item, i) => {
+      item.classList.toggle("active", i === index);
+      item.inert = i !== index;
+      buttons[i].setAttribute("aria-pressed", i === index);
+    });
+    const label = screen.getAttribute("aria-label");
+    $("#hud-pos").textContent = label;
+    picker.setAttribute("aria-label", label + "，选择模拟界面");
+    picker.querySelector(".logo")?.remove();
+    picker.prepend(systems[Math.floor(index / 2)].querySelector(".logo").cloneNode(true));
+    document.title = label + " | Windows 界面模拟器";
+    if (updateURL) {
+      // 部分浏览器限制本地文件修改地址，不影响离线切换。
+      try { history.replaceState(null, "", "#" + screen.id); } catch {}
+    }
+    counter = screen.querySelector("[data-progress]");
+    $("#playback").hidden = !counter;
+    clearTimeout(progressTimer);
+    if (counter) setPlayback(Number(screen.dataset.start || 0), false);
+    screen.scrollTop = 0;
+    updateScroll();
+  }
+
+  function fromHash() {
+    const index = screens.findIndex(screen => "#" + screen.id === location.hash);
+    show(Math.max(0, index), false);
+  }
+  fromHash();
+  window.addEventListener("hashchange", fromHash);
+  new ResizeObserver(updateScroll).observe(stage);
+  document.fonts.ready.then(updateScroll);
+
+  function navigate(horizontal, vertical) {
+    const row = Math.floor(current / 2) + vertical;
+    const col = current % 2 + horizontal;
+    if (col >= 0 && col < 2) show(row * 2 + col);
+  }
+
+  function expand(open) {
+    hud.classList.toggle("expanded", open);
+    picker.setAttribute("aria-expanded", open);
+    if (open && picker.matches(":focus-visible")) buttons[current].focus();
+    if (!open && hud.contains(document.activeElement)) picker.focus({ preventScroll: true });
+    hud.scrollTop = 0;
+    if (!open && inFullscreen()) reveal();
+  }
+  picker.onclick = () => expand(!hud.classList.contains("expanded"));
+
+  function help(open) {
+    $("#guide").hidden = !open;
+    $("#help").setAttribute("aria-expanded", open);
+  }
+  $("#help").onclick = () => help($("#guide").hidden);
+
+  // 区分手动隐藏和全屏自动收起，避免鼠标微动打断演示。
+  const inFullscreen = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+  let manual = false;
+  let mouseOverPanel = false;
+  let hideTimer;
+  let noticeTimer;
+
+  function reveal() {
+    clearTimeout(hideTimer);
+    if (manual) return;
+    hud.hidden = false;
+    if (inFullscreen()) {
+      hideTimer = setTimeout(() => {
+        if (!mouseOverPanel && !hud.querySelector(":focus-visible") &&
+            !hud.classList.contains("expanded")) hud.hidden = true;
+      }, 3000);
     }
   }
 
-  function isFullscreen() {
-    return !!(document.fullscreenElement || document.webkitFullscreenElement);
-  }
-
-  /* ---------- 屏幕切换（真正的交叉淡入） ---------- */
-  const FADE = 250;
-  let current = null;
-  let fadeTimer = 0;
-
-  function show() {
-    const next = map[key(row, col)];
-    const prev = current;
-    current = next;
-
-    document.getElementById("hud-pos").textContent =
-      osNames[row] + " · " + typeNames[col];
-    document.querySelectorAll("#hud-grid .cell").forEach(cell => {
-      cell.classList.toggle("cur",
-        (+cell.dataset.r === row) && (+cell.dataset.c === col));
-    });
-
-    if (!next || next === prev) return;
-    clearTimeout(fadeTimer);
-    // 快速连按时，上一轮的淡出还没结束就被这里 clearTimeout 取消，
-    // 更早的屏幕会一直留在 active（display:flex + opacity:0）变成隐形全屏覆盖层。
-    // 它们既挡在可见屏幕之上、又会干扰 inScrollable() 的判断，这里统一清掉。
-    screens.forEach(s => {
-      if (s !== next && s !== prev) s.el.classList.remove("active", "shown");   // 注意：screens 里存的是 {el,row,col} 对象，要和 next/prev 这两个对象比，不能拿 s.el 比
-    });
-
-    if (!prev) {
-      screens.forEach(s => s.el.classList.remove("active", "shown"));
-      next.el.classList.add("active", "shown");
-    } else {
-      next.el.classList.add("active");        // display:flex，此时 opacity 仍为 0
-      void next.el.offsetWidth;               // 强制回流，否则透明度变化不会产生过渡
-      next.el.classList.add("shown");         // → opacity 1（淡入）
-      prev.el.classList.remove("shown");      // → opacity 0（淡出）
-      fadeTimer = setTimeout(() => prev.el.classList.remove("active"), FADE + 30);
+  function setHidden(hide) {
+    manual = hide;
+    hud.hidden = hide;
+    if (hide) {
+      help(false);
+      expand(false);
     }
-    resetTweens(next.el);                     // 每次进入都从起点重新走一遍
+    reveal();
   }
-
-  function go(r, c) {
-    row = Math.max(0, Math.min(2, r));
-    col = Math.max(0, Math.min(1, c));
-    show();
-  }
-
-  /* ---------- 全屏 ---------- */
-  function toggleFullscreen() {
-    const fs = isFullscreen();
-    const fn = fs
-      ? (document.exitFullscreen || document.webkitExitFullscreen)
-      : (document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen);
-    if (!fn) return;
-    const p = fn.call(fs ? document : document.documentElement);
-    if (p && p.catch) p.catch(() => {});      // 没有用户手势时会被浏览器拒绝
-  }
-
-  // 全屏下 3 秒无操作自动收起 HUD（更像真实屏幕），一动鼠标或按键就回来
-  let hudTimer = 0;
-  function pokeHud() {
-    if (!isFullscreen()) return;
-    hud.classList.remove("hidden");
-    clearTimeout(hudTimer);
-    hudTimer = setTimeout(() => hud.classList.add("hidden"), 3000);
-  }
-  document.addEventListener("mousemove", pokeHud);
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "h" || e.key === "H") return;   // 手动隐藏时别被自动逻辑顶回来
-    pokeHud();
+  $("#hide").onclick = () => setHidden(true);
+  hud.addEventListener("pointerenter", event => { mouseOverPanel = event.pointerType === "mouse"; });
+  hud.addEventListener("pointerleave", () => {
+    mouseOverPanel = false;
+    if (inFullscreen()) reveal();
   });
-  ["fullscreenchange", "webkitfullscreenchange"].forEach(ev =>
-    document.addEventListener(ev, () => {
-      clearTimeout(hudTimer);
-      if (isFullscreen()) pokeHud();
-      else hud.classList.remove("hidden");        // 退出全屏后 HUD 必须可见
-    }));
+  hud.addEventListener("pointerup", reveal);
 
-  /* ---------- 键盘 ---------- */
-  document.addEventListener("keydown", (e) => {
-    switch (e.key) {
-      case "ArrowUp":    go(row - 1, col); e.preventDefault(); break;
-      case "ArrowDown":  go(row + 1, col); e.preventDefault(); break;
-      case "ArrowLeft":  go(row, col - 1); e.preventDefault(); break;
-      case "ArrowRight": go(row, col + 1); e.preventDefault(); break;
-      case "f": case "F": toggleFullscreen(); break;
-      case "h": case "H": hud.classList.toggle("hidden"); break;
+  function syncFullscreen() {
+    const on = inFullscreen();
+    const label = on ? "退出全屏" : "全屏";
+    fullscreen.setAttribute("aria-label", label);
+    fullscreen.title = label + " (F)";
+    fullscreen.querySelector(".label").textContent = label;
+    $("#fs-icon").setAttribute("d", on
+      ? "M9 3v6H3m12-6v6h6M3 15h6v6m6 0v-6h6"
+      : "M9 3H3v6m12-6h6v6M3 15v6h6m6 0h6v-6");
+    if (!on) setHidden(false);
+    else if (hud.classList.contains("expanded")) expand(false);
+    else reveal();
+  }
+
+  async function toggleFullscreen() {
+    const target = inFullscreen() ? document : document.documentElement;
+    const action = target === document
+      ? document.exitFullscreen || document.webkitExitFullscreen
+      : target.requestFullscreen || target.webkitRequestFullscreen;
+    try {
+      if (!action) throw new Error();
+      await action.call(target);
+    } catch {
+      clearTimeout(noticeTimer);
+      $("#status").textContent = "当前浏览器无法切换全屏，可用 H 隐藏面板。";
+      noticeTimer = setTimeout(() => { $("#status").textContent = ""; }, 3500);
+    }
+  }
+  fullscreen.onclick = toggleFullscreen;
+  stage.ondblclick = toggleFullscreen;
+  document.addEventListener("fullscreenchange", syncFullscreen);
+  document.addEventListener("webkitfullscreenchange", syncFullscreen);
+  document.addEventListener("pointermove", event => {
+    if (event.pointerType === "mouse" && inFullscreen()) reveal();
+  });
+  syncFullscreen();
+
+  document.addEventListener("keydown", event => {
+    if (event.altKey || event.metaKey || event.ctrlKey || event.isComposing || event.defaultPrevented) return;
+    const key = event.key.toLowerCase();
+    if (key === "tab" && hud.hidden) setHidden(false);
+    if (key === "h") {
+      if (!event.repeat) setHidden(!hud.hidden);
+      return;
+    }
+    if (key === "escape") {
+      help(false);
+      if (hud.classList.contains("expanded")) expand(false);
+      setHidden(false);
+      return;
+    }
+    if (inFullscreen()) reveal();
+    if (event.target === seek && key.startsWith("arrow")) return;
+    if (event.repeat && ["p", "r", "f"].includes(key)) return;
+    switch (key) {
+      case "arrowup":    navigate(0, -1); break;
+      case "arrowdown":  navigate(0, 1); break;
+      case "arrowleft":  navigate(-1, 0); break;
+      case "arrowright": navigate(1, 0); break;
+      case "p": play.click(); break;
+      case "r": $("#restart").click(); break;
+      case "f": toggleFullscreen(); break;
       default:
-        if (e.key >= "1" && e.key <= "6") {     // 数字键直选，顺序同 HUD 格子
-          const i = +e.key - 1;
-          go(Math.floor(i / 2), i % 2);
-        }
+        if (!/^[1-6]$/.test(key)) return;
+        show(Number(key) - 1);
     }
+    event.preventDefault();
+    if (event.target.classList?.contains("cell")) buttons[current].focus();
   });
 
-  /* ---------- 触摸 / 鼠标滑动 ---------- */
-  function inScrollable(el) {
-    for (; el && el !== document.body; el = el.parentElement) {
-      if (el.scrollHeight > el.clientHeight + 2) return true;
+  // 可滚动内容保留原生纵向滚动，横向仍可换页。多指、右键和取消事件不触发。
+  let pointer;
+  stage.onpointerdown = event => {
+    pointer = event.isPrimary && event.button === 0 ? event : null;
+  };
+  stage.onpointercancel = () => { pointer = null; };
+  stage.onpointerup = event => {
+    const start = pointer;
+    pointer = null;
+    if (!start || event.pointerId !== start.pointerId) return;
+    const dx = event.clientX - start.clientX;
+    const dy = event.clientY - start.clientY;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 10) {
+      if (hud.hidden) setHidden(false);
+      else if (hud.classList.contains("expanded")) expand(false);
+      else reveal();
+    } else if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) >= 50) {
+      navigate(-Math.sign(dx), 0);
+    } else if (Math.abs(dy) >= 50 && !screens[current].classList.contains("scrollable")) {
+      navigate(0, -Math.sign(dy));
     }
-    return false;
-  }
-  let sx = 0, sy = 0, tracking = false;
-  document.addEventListener("pointerdown", (e) => {
-    tracking = !(e.target.closest && e.target.closest("#hud"));
-    sx = e.clientX; sy = e.clientY;
-  });
-  document.addEventListener("pointercancel", () => { tracking = false; });
-  document.addEventListener("pointerup", (e) => {
-    if (!tracking) return;
-    tracking = false;
-    const dx = e.clientX - sx, dy = e.clientY - sy;
-    if (Math.max(Math.abs(dx), Math.abs(dy)) < 60) return;   // 位移太小当作点击
-    if (Math.abs(dx) > Math.abs(dy)) go(row, col + (dx < 0 ? 1 : -1));
-    else if (!inScrollable(e.target)) go(row + (dy < 0 ? 1 : -1), col);  // 可滚动区域保留纵向滑动
-  });
-  document.addEventListener("dblclick", (e) => {
-    if (!(e.target.closest && e.target.closest("#hud"))) toggleFullscreen();
-  });
-
-  /* ---------- 进度动画 ---------- */
-  // 原来 5 个 setInterval 永远在跑：就算所在屏幕是 display:none，也照样每 0.8–1.2 秒改一次 DOM。
-  // 现在合并成单个 rAF 循环，只推进“当前可见”的屏幕；到 100% 后停留一会儿再重来，不再从 99% 突然跳回 3%。
-  const tweens = [];
-  const RING_C = 2 * Math.PI * 44;          // 圆环周长，r = 44
-
-  function tween(screenEl, apply, { rate = 4, interval = 900, dwell = 3600, start = 0 } = {}) {
-    const t = { screenEl, apply, rate, interval, dwell, start, v: start, acc: 0, hold: 0 };
-    apply(t.v);
-    tweens.push(t);
-    return t;
-  }
-
-  // Win7 更新进度条
-  {
-    const bar = document.getElementById("s7bar");
-    const sub = document.getElementById("s7sub");
-    tween(map[key(0, 1)].el, (v) => {
-      bar.style.width = v.toFixed(1) + "%";
-      sub.textContent = v.toFixed(0) + "% 已完成";
-    }, { rate: 6, interval: 900 });
-  }
-
-  // 蓝屏“正在收集错误信息”百分比
-  function tweenPct(screenEl, id, start, suffix = "% 完成") {
-    const el = document.getElementById(id);
-    tween(screenEl, (v) => { el.textContent = v.toFixed(0) + suffix; },
-          { rate: 4, interval: 1100, start });
-  }
-  tweenPct(map[key(1, 0)].el, "s10pct", 12);
-  tweenPct(map[key(2, 0)].el, "s11pct", 35);
-  tweenPct(map[key(1, 1)].el, "s10upd", 0, "");   // “已完成 x%”里只写数字
-
-  // 圆形更新进度
-  function tweenRing(screenEl, ringId, pctId, pctId2) {
-    const ring = document.getElementById(ringId);
-    const pct = pctId ? document.getElementById(pctId) : null;
-    const pct2 = pctId2 ? document.getElementById(pctId2) : null;
-    ring.style.strokeDasharray = RING_C;
-    tween(screenEl, (v) => {
-      ring.style.strokeDashoffset = RING_C * (1 - v / 100);
-      if (pct) pct.textContent = v.toFixed(0) + "%";
-      if (pct2) pct2.textContent = v.toFixed(0);
-    }, { rate: 3, interval: 800 });
-  }
-  tweenRing(map[key(2, 1)].el, "s11ring", null, "s11upd2");   // Win11 圆环下不再显示大号百分比
-
-  // 每次切进某个屏幕都从起点重新走一遍
-  function resetTweens(screenEl) {
-    tweens.forEach(t => {
-      if (t.screenEl !== screenEl) return;
-      t.v = t.start; t.acc = 0; t.hold = 0;
-      t.apply(t.v);
-    });
-  }
-
-  let last = performance.now();
-  function tick(now) {
-    const dt = Math.min(now - last, 1000);
-    last = now;
-    requestAnimationFrame(tick);            // 标签页在后台时 rAF 会自动停止
-    if (document.hidden) return;
-    const active = map[key(row, col)].el;
-    for (const t of tweens) {
-      if (t.screenEl !== active) continue;  // 隐藏的屏幕既不推进也不写 DOM
-      if (t.hold > 0) {
-        t.hold -= dt;
-        if (t.hold <= 0) { t.v = 0; t.apply(0); }
-        continue;
-      }
-      t.acc += dt;
-      if (t.acc < t.interval) continue;
-      t.acc = 0;
-      t.v += Math.random() * t.rate;
-      if (t.v >= 100) { t.v = 100; t.hold = t.dwell; }
-      t.apply(t.v);
-    }
-  }
-  requestAnimationFrame(tick);
-
-  show();
+  };
 })();
+
 </script>
 </body>
 </html>
